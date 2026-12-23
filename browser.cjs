@@ -8,10 +8,11 @@ const { chromium } = require("playwright"),
   let b;
   try {
     b = await chromium.launch({ channel: "chrome" });
-    for (let width of [390, 1280]) {
+    for (let width of [320, 390, 768, 1280]) {
       let p = await b.newPage({ viewport: { width, height: 860 } });
       p.setDefaultTimeout(4500);
-      p.on("pageerror", (e) => console.error(e.message));
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(e.message));
       const check = async (name) => {
         assert(
           await p.evaluate(
@@ -19,7 +20,7 @@ const { chromium } = require("playwright"),
           ),
           name,
         );
-        if (width === 1280) {
+        if (process.env.UPDATE_PREVIEWS && width === 1280) {
           await p.waitForTimeout(600);
           await p.screenshot({ path: "preview.png" });
         }
@@ -46,6 +47,32 @@ const { chromium } = require("playwright"),
       let dl = p.waitForEvent("download");
       await p.click("#save");
       assert((await dl).suggestedFilename().endsWith(".png"));
+      await p.click("#create");
+      await p.selectOption("[name=kind]", "Yearly");
+      await p.fill("[name=app]", "Music");
+      await p.fill("[name=minutes]", "51");
+      await p.click("#fields button");
+      await p.locator("dialog").waitFor({ state: "hidden" });
+      assert.equal(await p.locator("#steps i").count(), 2);
+      await p.keyboard.press("ArrowRight");
+      assert.match(await p.getAttribute("canvas", "aria-label"), /51m/);
+      await p.click("#archive");
+      assert.equal(await p.getByText(/^View /).count(), 2);
+      p.once("dialog", (d) => d.accept());
+      await p
+        .getByText(/^Delete /)
+        .first()
+        .click();
+      await p.reload();
+      assert.match(await p.innerText("#edition"), /ARCHIVE/);
+      await p.evaluate(() => localStorage.setItem("wrap.archive.1", "broken"));
+      await p.reload();
+      assert.equal(await p.locator("[role=alert]").count(), 1);
+      assert.equal(
+        await p.evaluate(() => localStorage.getItem("wrap.archive.1")),
+        "broken",
+      );
+      assert.deepEqual(errors, []);
       await p.close();
     }
   } finally {

@@ -20,12 +20,15 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         view = new WebView(this);
         view.setBackgroundColor(0xff111111);
-        view.setOnApplyWindowInsetsListener((v, w) -> {
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.setBackgroundColor(0xff111111);
+        frame.addView(view);
+        frame.setOnApplyWindowInsetsListener((v, w) -> {
             v.setPadding(w.getSystemWindowInsetLeft(), w.getSystemWindowInsetTop(),
                          w.getSystemWindowInsetRight(), w.getSystemWindowInsetBottom());
             return w;
         });
-        setContentView(view);
+        setContentView(frame);
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -39,6 +42,7 @@ public class MainActivity extends Activity {
         });
         view.setWebChromeClient(new WebChromeClient());
         view.addJavascriptInterface(new LocalTools(), "WrapAndroid");
+        if (Reminder.enabled(this)) Reminder.schedule(this);
         view.loadUrl("file:///android_asset/index.html");
     }
 
@@ -46,7 +50,39 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (Reminder.enabled(this) && !getSystemService(NotificationManager.class).areNotificationsEnabled()) setReminders(false);
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (code == 12 && results.length > 0) {
+            setReminders(results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED);
+        }
+    }
+
+    private void setReminders(boolean enabled) {
+        getSharedPreferences("wrap", MODE_PRIVATE).edit().putBoolean("monthly", enabled).apply();
+        Reminder.schedule(this);
+        view.evaluateJavascript("refreshReminder()", null);
+    }
+
     public final class LocalTools {
+        @JavascriptInterface public boolean monthly() { return Reminder.enabled(MainActivity.this); }
+        @JavascriptInterface public void toggleMonthly() {
+            runOnUiThread(() -> {
+                if (monthly()) { setReminders(false); return; }
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                        android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 12);
+                } else if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
+                    message("Enable notifications in Android settings.");
+                } else setReminders(true);
+            });
+        }
+
         @JavascriptInterface public void usage(String period) {
             try {
                 AppOpsManager ops = getSystemService(AppOpsManager.class);
@@ -66,19 +102,21 @@ public class MainActivity extends Activity {
                 ZoneId zone = ZoneId.systemDefault();
                 long start = from.atStartOfDay(zone).toInstant().toEpochMilli();
                 long end = Math.min(System.currentTimeMillis(), to.atStartOfDay(zone).toInstant().toEpochMilli());
-                UsageStats best = null;
-                for (UsageStats item : getSystemService(UsageStatsManager.class)
-                        .queryAndAggregateUsageStats(start, end).values()) {
-                    if (item.getTotalTimeInForeground() > 0 && (best == null ||
-                        item.getTotalTimeInForeground() > best.getTotalTimeInForeground())) best = item;
+                if (end <= start || from.getYear() < 2000) return;
+                java.util.List<UsageStats> usage = new java.util.ArrayList<>(
+                    getSystemService(UsageStatsManager.class).queryAndAggregateUsageStats(start, end).values());
+                usage.sort((a,b) -> Long.compare(b.getTotalTimeInForeground(), a.getTotalTimeInForeground()));
+                org.json.JSONArray choices = new org.json.JSONArray();
+                for (UsageStats item : usage) {
+                    if (choices.length() == 10 || item.getTotalTimeInForeground() < 60000) break;
+                    String name = item.getPackageName();
+                    try { name = getPackageManager().getApplicationLabel(
+                          getPackageManager().getApplicationInfo(name, 0)).toString(); }
+                    catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
+                    choices.put(new org.json.JSONArray().put(name).put(item.getTotalTimeInForeground()/60000));
                 }
-                if (best == null) { message("No retained activity for this period."); return; }
-                String name = best.getPackageName();
-                try { name = getPackageManager().getApplicationLabel(
-                        getPackageManager().getApplicationInfo(name, 0)).toString(); }
-                catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
-                String call = "suggestUsage(" + JSONObject.quote(period) + "," + JSONObject.quote(name)
-                        + "," + best.getTotalTimeInForeground()/60000 + ")";
+                if (choices.length() == 0) { message("No retained activity over one minute."); return; }
+                String call = "chooseUsage(" + JSONObject.quote(period) + "," + choices + ")";
                 runOnUiThread(() -> view.evaluateJavascript(call, null));
             } catch (RuntimeException ex) { message("Activity unavailable. Enter totals manually."); }
         }

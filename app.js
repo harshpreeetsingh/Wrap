@@ -7,7 +7,50 @@ let now = new Date(),
   month =
     last.getFullYear() + "-" + String(last.getMonth() + 1).padStart(2, "0");
 const key = "wrap.archive.1",
-  db = JSON.parse(localStorage.getItem(key) || "{}");
+  db = Object.create(null);
+let archiveError = false;
+function banner(message) {
+  const notice = document.createElement("p");
+  notice.setAttribute("role", "alert");
+  notice.textContent = message;
+  document.querySelector("header").after(notice);
+}
+let snapshot;
+try {
+  snapshot = localStorage.getItem(key);
+  const saved = JSON.parse(snapshot ?? "{}");
+  if (!saved || Array.isArray(saved) || typeof saved !== "object")
+    throw Error();
+  for (const [period, d] of Object.entries(saved)) {
+    if (period !== d.period) throw Error();
+    stories(d);
+    db[period] = d;
+  }
+} catch {
+  archiveError = true;
+  banner(
+    "Archive unavailable. Existing data will be preserved. Check this browser’s storage settings.",
+  );
+}
+function commit(period, entry) {
+  try {
+    if (archiveError || localStorage.getItem(key) !== snapshot) throw Error();
+    const draft = { ...db };
+    if (entry) draft[period] = entry;
+    else delete draft[period];
+    const json = JSON.stringify(draft);
+    localStorage.setItem(key, json);
+    snapshot = json;
+    if (entry) db[period] = entry;
+    else delete db[period];
+    return true;
+  } catch {
+    alert(
+      "Could not save changes. Check storage or reload if another tab has changed this archive.",
+    );
+    return false;
+  }
+}
 let demo = {
   period: month,
   app: "Instagram",
@@ -66,6 +109,7 @@ function draw() {
     "#ffbcec",
     "#cdffc9",
   ][index];
+  $("#duo").hidden = data.photos == null;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 1080, 1620);
   ctx.save();
@@ -84,7 +128,7 @@ function draw() {
       Math.sin(t * (2 + (index % 3))) * 132,
       215,
       98,
-      t + (data.photos % 8) + Math.sin(t * 3) * 0.22,
+      t + ((data.photos ?? 0) % 8) + Math.sin(t * 3) * 0.22,
       0,
       Math.PI * 2,
     );
@@ -186,7 +230,7 @@ function edit(pair) {
   let fields = $("#fields");
   fields.innerHTML = pair
     ? "<p>Enter a friend’s totals for the same period with their permission. These stay in memory.</p>"
-    : '<label>Edition<select name=kind><option>Monthly</option><option>Yearly</option></select></label><label>Period<input name=period type=month required max="' +
+    : '<p>Start with an app and minutes. Leave unknown counts blank to skip those cards.</p><label>Edition<select name=kind><option>Monthly</option><option>Yearly</option></select></label><label>Period<input name=period type=month min=2000-01 required max="' +
       month +
       '" value="' +
       month +
@@ -196,7 +240,9 @@ function edit(pair) {
     fields.innerHTML +=
       "<label>" +
       label +
-      '<input required name="' +
+      "<input " +
+      (pair || ["app", "minutes"].includes(k) ? "required " : "") +
+      'name="' +
       k +
       '" ' +
       (k === "app"
@@ -225,6 +271,12 @@ function edit(pair) {
     button.type = "button";
     button.textContent = "Suggest from Android usage";
     button.onclick = () => WrapAndroid.usage(form.elements.period.value);
+    form.elements.period.addEventListener("input", () =>
+      $("#suggestions")?.remove(),
+    );
+    form.elements.kind.addEventListener("change", () =>
+      $("#suggestions")?.remove(),
+    );
     form.elements.period.parentElement.after(button);
     button.after(
       Object.assign(document.createElement("p"), {
@@ -237,16 +289,22 @@ function edit(pair) {
     e.preventDefault();
     let d = Object.fromEntries(new FormData(form));
     for (let k of Object.keys(d))
-      if (!["app", "period", "kind"].includes(k)) d[k] = Number(d[k]);
+      if (!["app", "period", "kind"].includes(k))
+        d[k] = d[k] === "" ? null : Number(d[k]);
+    d.app = d.app.trim();
     if (pair) {
       friend = d;
       index = stories(data, friend).length - 1;
     } else {
       if (db[d.period] && !confirm("Replace the edition for " + d.period + "?"))
         return;
-      stories(d);
-      db[d.period] = d;
-      localStorage.setItem(key, JSON.stringify(db));
+      try {
+        stories(d);
+      } catch {
+        alert("Check the edition, app name and totals.");
+        return;
+      }
+      if (!commit(d.period, d)) return;
       data = d;
       friend = null;
       index = 0;
@@ -271,9 +329,8 @@ $("#archive").onclick = () => {
       b.onclick = () => {
         if (action === "Delete") {
           if (!confirm("Delete " + period + "?")) return;
-          delete db[period];
-          localStorage.setItem(key, JSON.stringify(db));
-          data = demo;
+          if (!commit(period)) return;
+          data = db[Object.keys(db).sort().pop()] || demo;
         } else data = db[period];
         friend = null;
         index = 0;
@@ -292,4 +349,64 @@ function suggestUsage(period, name, minutes) {
   if (fields.period?.value !== period || !modal.open) return;
   fields.app.value = name.slice(0, 22);
   fields.minutes.value = minutes;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stop();
+});
+document.addEventListener("keydown", (e) => {
+  if (modal.open) return;
+  if (e.key === "ArrowLeft") move(-1);
+  if (e.key === "ArrowRight") move(1);
+});
+let origin;
+c.addEventListener(
+  "touchstart",
+  (e) => {
+    origin = e.touches[0];
+  },
+  { passive: true },
+);
+c.addEventListener("touchend", (e) => {
+  if (!origin) return;
+  const x = e.changedTouches[0].clientX - origin.clientX,
+    y = e.changedTouches[0].clientY - origin.clientY;
+  if (Math.abs(x) > 45 && Math.abs(x) > Math.abs(y) * 1.4) move(x < 0 ? 1 : -1);
+  origin = null;
+});
+function chooseUsage(period, options) {
+  const form = $("#editor");
+  if (!modal.open || period !== form.elements.period?.value) return;
+  $("#suggestions")?.remove();
+  const section = document.createElement("div");
+  section.id = "suggestions";
+  const intro = document.createElement("p");
+  intro.textContent =
+    "Choose a foreground estimate. Other counts stay blank unless you enter them.";
+  section.append(intro);
+  for (const [name, minutes] of options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = name + " · " + minutes + " min";
+    button.onclick = () => {
+      suggestUsage(period, name, minutes);
+      section.remove();
+    };
+    section.append(button);
+  }
+  form.elements.period.parentElement.after(section);
+}
+function refreshReminder() {
+  const button = document.querySelector("#monthly");
+  if (button)
+    button.textContent = WrapAndroid.monthly()
+      ? "Monthly reminder · On"
+      : "Monthly reminder · Off";
+}
+if (window.WrapAndroid) {
+  const button = document.createElement("button");
+  button.id = "monthly";
+  button.onclick = () => WrapAndroid.toggleMonthly();
+  $("#nextDrop").after(button);
+  refreshReminder();
 }
