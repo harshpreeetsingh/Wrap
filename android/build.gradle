@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' version '8.9.2' }
+android {
+    namespace 'in.harshpreet.wrap'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'in.harshpreet.wrap'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('web')
+}
+tasks.register('bundleStory', Sync) {
+    from('..') { include 'index.html','app.js','story.js','style.css','mark.svg' }
+    into layout.buildDirectory.dir('web')
+}
+preBuild.dependsOn bundleStory

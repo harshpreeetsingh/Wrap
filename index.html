@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Wrap — Life lately</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <img src="mark.svg" width="48" alt="Wrap" />
+      <nav>
+        <button id="archive">Archive</button
+        ><button id="create">Make yours ↗</button>
+      </nav>
+    </header>
+    <main>
+      <section>
+        <small id="edition"></small>
+        <h1>Life <br />lately<span>.</span></h1>
+        <p id="caption"></p>
+        <div class="split">
+          <button class="lime" id="play">Play story ▶</button
+          ><button id="duo">Duo +</button>
+        </div>
+        <p id="nextDrop"></p>
+      </section>
+      <article>
+        <div id="steps"></div>
+        <canvas width="1080" height="1620" aria-label="Story artwork"></canvas>
+        <div class="controls">
+          <button id="prev" aria-label="Previous">←</button
+          ><button id="save">Save card ↓</button
+          ><button id="next" aria-label="Next">→</button>
+        </div>
+      </article>
+    </main>
+    <dialog>
+      <form id="editor">
+        <div class="split">
+          <h2 id="heading"></h2>
+          <button type="button" id="closeBtn" aria-label="Close">×</button>
+        </div>
+        <div id="fields"></div>
+      </form>
+    </dialog>
+    <script src="story.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

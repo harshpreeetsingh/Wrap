@@ -1,0 +1,179 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #111;
+  color: #faf9f3;
+  font:
+    17px Arial,
+    sans-serif;
+  margin: 0;
+}
+header,
+main,
+.controls,
+.split,
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+header,
+main {
+  width: min(1080px, 90vw);
+  margin: auto;
+}
+header {
+  padding: 22px 0;
+  border-bottom: 1px solid #333;
+}
+main {
+  padding: 5vh 0;
+  justify-content: space-around;
+}
+button,
+input,
+select {
+  font: inherit;
+  border-radius: 40px;
+  padding: 13px 20px;
+  color: inherit;
+  background: #252525;
+  border: 0;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+button:hover {
+  background: #444;
+}
+button:focus-visible {
+  outline: 3px solid #b4a2ff;
+}
+button.lime {
+  background: #d4fa65;
+  color: #111;
+}
+button.lime:hover {
+  background: white;
+}
+small,
+#nextDrop {
+  font: 13px monospace;
+  letter-spacing: 1px;
+  color: #d4fa65;
+}
+h1 {
+  font-size: clamp(88px, 11vw, 158px);
+  letter-spacing: -0.095em;
+  line-height: 0.8;
+  margin: 32px 0;
+}
+span {
+  color: #d4fa65;
+}
+p {
+  max-width: 340px;
+  color: #bcbcb8;
+  line-height: 1.5;
+}
+section .split {
+  justify-content: start;
+  margin: 28px 0;
+}
+article {
+  width: min(42vw, 46vh, 440px);
+}
+canvas {
+  width: 100%;
+  border-radius: 24px;
+  display: block;
+  touch-action: pan-y;
+}
+#steps {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0;
+}
+i {
+  background: #414141;
+  height: 4px;
+  flex: 1;
+  border-radius: 4px;
+}
+i.seen {
+  background: #d4fa65;
+}
+.controls {
+  margin: 12px 0;
+}
+.controls button {
+  padding: 12px 16px;
+}
+dialog {
+  color: white;
+  background: #191919;
+  border: 1px solid #444;
+  border-radius: 24px;
+  width: min(94vw, 500px);
+  padding: 24px;
+}
+dialog::backdrop {
+  background: #000b;
+}
+label {
+  display: grid;
+  gap: 6px;
+  color: #ccc;
+  margin: 12px 0;
+}
+input,
+select {
+  border: 1px solid #444;
+  width: 100%;
+  min-width: 0;
+}
+#fields button {
+  margin: 6px 4px 0 0;
+}
+@media (max-width: 720px) {
+  header {
+    padding: 12px 0;
+  }
+  button {
+    font-size: 15px;
+    padding: 12px;
+  }
+  main {
+    display: block;
+    padding: 20px 0;
+  }
+  h1 {
+    font-size: 50px;
+    margin: 10px 0;
+  }
+  br {
+    display: none;
+  }
+  br:after {
+    content: " ";
+  }
+  section .split {
+    margin: 10px 0;
+  }
+  article {
+    width: min(90vw, 48vh);
+    margin: auto;
+  }
+  #caption,
+  #nextDrop {
+    font-size: 13px;
+    margin: 7px 0;
+  }
+  section {
+    max-width: 420px;
+    margin: auto;
+  }
+}
